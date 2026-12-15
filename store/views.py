@@ -1,9 +1,12 @@
-
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from .serializers import ProductSerializer, CategorySerializer
 from django.shortcuts import render, get_object_or_404, redirect
 from decimal import Decimal
 from django.views.decorators.http import require_POST
 from .models import Product, Category
-
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth import login
 
 def home(request):
     products = Product.objects.filter(available=True)
@@ -83,6 +86,102 @@ def cart_view(request):
     }
 
     return render(request, 'store/cart.html', context)
+def remove_from_cart(request, product_id):
+    if request.method == 'POST':
+        cart = request.session.get('cart', {})
 
+        product_id = str(product_id)
 
+        if product_id in cart:
+            del cart[product_id]
+
+        request.session['cart'] = cart
+
+    return redirect('cart')
+def checkout_selection(request):
+    if request.method != 'POST':
+        return redirect('cart')
+
+    cart = request.session.get('cart', {})
+
+    selected_ids = request.POST.getlist('selected_products')
+
+    if not selected_ids:
+        return redirect('cart')
+
+    # Only allow products that are already in the cart
+    selected_ids = set(selected_ids).intersection(cart.keys())
+
+    if not selected_ids:
+        return redirect('cart')
+
+    products = Product.objects.filter(
+        id__in=selected_ids,
+        available=True
+    )
+
+    selected_items = []
+    total = Decimal('0.00')
+
+    for product in products:
+        quantity = int(cart[str(product.id)])
+
+        subtotal = product.price * quantity
+        total += subtotal
+
+        selected_items.append({
+            'product': product,
+            'quantity': quantity,
+            'subtotal': subtotal,
+        })
+
+    context = {
+        'selected_items': selected_items,
+        'total': total,
+    }
+
+    return render(request, 'store/checkout.html', context)
+def register(request):
+    if request.method == 'POST':
+        form = UserCreationForm(request.POST)
+
+        if form.is_valid():
+            user = form.save()
+            login(request, user)
+            return redirect('home')
+    else:
+        form = UserCreationForm()
+
+    return render(request, 'store/register.html', {'form': form})
+
+@api_view(['GET'])
+def product_list_api(request):
+    products = Product.objects.filter(available=True)
+
+    serializer = ProductSerializer(products, many=True)
+
+    return Response(serializer.data)
+@api_view(['GET'])
+def category_list_api(request):
+    categories = Category.objects.all()
+
+    serializer = CategorySerializer(categories, many=True)
+
+    return Response(serializer.data)
+
+@api_view(['GET'])
+def product_detail_api(request, product_id):
+    product = Product.objects.filter(
+        id=product_id,
+        available=True
+    ).first()
+
+    if product is None:
+        return Response(
+            {"error": "Product not found"},
+            status=404
+        )
+
+    serializer = ProductSerializer(product)
+    return Response(serializer.data)
 # Create your views here.
