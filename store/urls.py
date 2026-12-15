@@ -12,4 +12,6 @@ urlpatterns = [
     path('api/products/',views.product_list_api,name='product_list_api'),
     path('api/categories/',views.category_list_api,name='category_list_api'),
     path('api/products/<int:product_id>/',views.product_detail_api,name='product_detail_api'),
+    path('api/register/', views.register_api, name='register_api'),
+    path('api/login/', views.login_api, name='login_api'),
 ]
